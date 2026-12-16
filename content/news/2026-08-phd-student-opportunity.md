@@ -2,10 +2,10 @@
 title: PhD Student Opportunity: Human Behavior, Navigation, Hazards & Emergency Response
 short_title: Recruiting a PhD Student
 date: 2026-08
-teaser: The application period for the funded PhD position has closed. Students who are able to bring their own funding are encouraged to get in touch. Read the full call on the [News page](news.html).
+teaser: The application period for the funded PhD position has closed. Students who bring their own funding are welcome to inquire on a rolling basis. Read the full call on the [News page](news.html).
 ---
 
-**Update, December 15, 2026: the application period for the funded PhD position has closed.** Prospective students who are able to bring their own funding, through a fellowship, sponsorship, or employer support, and whose interests align with the lab are encouraged to get in touch through the [Join Us page](join.html) to discuss possibilities for a future start.
+**Update, December 15, 2026: the application period for the funded PhD position has closed.** Prospective students who are able to bring their own funding, through a fellowship, sponsorship, or employer support, and whose interests align with the lab are encouraged to get in touch through the [Join Us page](join.html). Inquiries from students bringing their own funding are welcome on a rolling basis for a future Spring or Fall start.
 
 ## Original Announcement
 
@@ -34,6 +34,8 @@ Strong applicants will demonstrate an interest in how people think, navigate, ma
 ## Funding
 
 The position includes guaranteed funding for the first two years, with additional support potentially available through teaching assistantships and externally funded projects.
+
+Students who bring their own external funding are considered on a rolling basis, as noted in the update at the top of this post.
 
 ## How to Apply
 
