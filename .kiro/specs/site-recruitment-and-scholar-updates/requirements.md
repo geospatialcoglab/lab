@@ -6,13 +6,15 @@ This feature adds three capabilities to the existing Geospatial Cognition Lab st
 
 1. A short news announcement on `news.html` stating that the lab is recruiting a funded PhD student.
 2. An expanded news article on `news.html` presenting the full PhD recruitment call written by Dr. McWhorter (the announcement and the full call live in the same news item, with no separate standalone page).
-3. An automated pipeline that periodically pulls the lab's publications from the Google Scholar profile and regenerates the publications list on `publications.html`, keeping it updated as new work is published over time.
+3. An on-demand pipeline that pulls the lab's publications from the Google Scholar profile and regenerates the publications list on `publications.html`, so new work can be picked up without hand-editing the markup.
 
-A key technical constraint shapes requirement 3: Google Scholar provides no official public API and actively blocks automated scraping (CAPTCHAs, IP blocking). Because the site is static and served by GitHub Pages, a live client-side fetch from the browser is not feasible. Based on user decisions, the chosen approach is a **scheduled GitHub Actions workflow** that runs on a monthly cadence and can also be triggered manually on demand. Rather than committing directly to the live site, when the sync produces a change it proposes the update via a pull request that the maintainer reviews and merges, so nothing is published without review. When the sync fails, the previously committed (last good) `publications.html` is preserved and manual editing remains the accepted fallback.
+A key technical constraint shapes requirement 3: Google Scholar provides no official public API and actively blocks automated scraping (CAPTCHAs, IP blocking). Because the site is static and served by GitHub Pages, a live client-side fetch from the browser is not feasible. Based on user decisions, the chosen approach is a **manually triggered GitHub Actions workflow**. It originally also ran on a monthly schedule; see the note below on why that schedule was removed. Rather than committing directly to the live site, when the sync produces a change it proposes the update via a pull request that the maintainer reviews and merges, so nothing is published without review. When the sync fails, the previously committed (last good) `publications.html` is preserved and manual editing remains the accepted fallback.
 
 The recruitment call text has been supplied by the user. The funding language is now final: the call states guaranteed funding for the first two years plus anticipated teaching-assistantship and externally funded support, and it carries no to-be-confirmed placeholder.
 
 Requirement 6 was added after the initial launch. It captures a cross-cutting concern that applies to every hand-authored page rather than to a single feature: outbound links must open in a new tab with a safe `rel` value, ampersands must be written as character entities so the markup is valid, and presented text must avoid em and en dashes.
+
+Requirement 4 was revised in December 2026 to drop the monthly schedule, making the sync manual-only. The schedule ran successfully once (September 2026) and then failed on three consecutive runs (October, November, December), because Google blocks scraping from GitHub-hosted runner IP ranges. Each failure cost a notification and proposed nothing, and because every entry on the live page is supplied as a Curated_Publication, the sync had no unique content to contribute. The capability is retained behind the manual trigger as a best-effort check; the manual run is subject to the same blocking.
 
 ## Glossary
 
@@ -22,7 +24,7 @@ Requirement 6 was added after the initial launch. It captures a cross-cutting co
 - **Recruitment_Announcement**: The News_Item that announces the funded PhD recruitment and contains the full recruitment call.
 - **Publications_Page**: The `publications.html` document containing the `.publications-list` of `.pub-year` blocks and `.publication` entries.
 - **Scholar_Profile**: The Google Scholar profile at `https://scholar.google.com/citations?user=Xu5F1CAAAAAJ&hl=en`.
-- **Sync_Workflow**: The scheduled GitHub Actions workflow that fetches publications from the Scholar_Profile, regenerates the Publications_Page, and proposes any change via a Sync_Pull_Request rather than committing directly to the default branch.
+- **Sync_Workflow**: The manually triggered GitHub Actions workflow that fetches publications from the Scholar_Profile, regenerates the Publications_Page, and proposes any change via a Sync_Pull_Request rather than committing directly to the default branch.
 - **Sync_Pull_Request**: The pull request that the Sync_Workflow opens or updates, containing the regenerated Publications_Page on a dedicated sync branch, for maintainer review before merging into the default branch.
 - **Generator_Script**: The script invoked by the Sync_Workflow that transforms fetched publication data into the Publications_Page HTML markup.
 - **Curated_Publication**: One of the hand-authored publication records stored in `scripts/curated_publications.json`, merged into the regenerated Publications_Page so its hand-authored wording is preserved.
@@ -77,7 +79,7 @@ Requirement 6 was added after the initial launch. It captures a cross-cutting co
 5. WHEN a byte-for-byte comparison shows the regenerated Publications_Page differs from the committed version, THE Sync_Workflow SHALL push the regenerated Publications_Page to a dedicated sync branch and open or update a Sync_Pull_Request targeting the default branch, rather than committing directly to the default branch.
 6. WHEN a byte-for-byte comparison shows the regenerated Publications_Page is identical to the committed version, THE Sync_Workflow SHALL open no Sync_Pull_Request and make no change.
 7. THE regenerated Publications_Page SHALL change only the content within the .publications-list container and SHALL preserve the navbar, page header, footer, and referenced stylesheet and script unchanged.
-8. WHILE the Sync_Workflow is not manually triggered, THE Sync_Workflow SHALL run on a scheduled trigger.
+8. THE Sync_Workflow SHALL run only in response to a manual trigger, AND SHALL NOT be configured with any automatic schedule.
 9. IF the Sync_Workflow fails to fetch publication data after 3 attempts, THEN THE Sync_Workflow SHALL open no Sync_Pull_Request, preserve the existing Publications_Page unchanged, and report the run as failed.
 10. IF the fetched publication data contains zero publications, THEN THE Sync_Workflow SHALL open no Sync_Pull_Request and preserve the existing Publications_Page unchanged.
 11. THE Sync_Workflow SHALL NOT modify the default-branch Publications_Page directly, AND changes SHALL reach the default branch only through the maintainer merging the Sync_Pull_Request.
@@ -88,16 +90,16 @@ Requirement 6 was added after the initial launch. It captures a cross-cutting co
 16. WHEN the Generator_Script renders a .pub-link element, THE Generator_Script SHALL set the aria-label to the visible link label with any trailing right-arrow character (U+2192) and surrounding whitespace removed, followed by ", opens in a new tab", AND WHERE the visible link label is empty or consists only of that arrow, THE Generator_Script SHALL set the aria-label to "opens in a new tab" alone.
 17. WHEN the Generator_Script renders the regenerated Publications_Page, THE Generator_Script SHALL include every Curated_Publication exactly once, AND WHERE a Scholar-derived record duplicates a Curated_Publication by normalized title or by shared DOI, THE Generator_Script SHALL render the Curated_Publication wording and SHALL drop the Scholar-derived duplicate.
 
-### Requirement 4: Sync Scheduling and Manual Trigger
+### Requirement 4: Manual Sync Trigger
 
-**User Story:** As a lab director, I want the sync to run on a regular schedule and also on demand, so that publications stay current without me remembering to run it, while still letting me refresh it immediately when needed.
+**User Story:** As a lab director, I want to run the sync on demand rather than on a timer, so that I can check Scholar for work I have not yet listed at a moment of my choosing, without a recurring job that fails whenever Google blocks the runner.
 
 #### Acceptance Criteria
 
-1. THE Sync_Workflow SHALL run automatically on a schedule of once per calendar month, on the 1st day of the month at 00:00 UTC.
+1. THE Sync_Workflow SHALL run only in response to a manual trigger, AND SHALL NOT be configured with any automatic schedule.
 2. THE Sync_Workflow SHALL support manual on-demand triggering from the repository's Actions interface.
-3. WHEN the Sync_Workflow is triggered manually, THE Sync_Workflow SHALL perform the same fetch, generation, and pull-request proposal behavior as a scheduled run.
-4. IF a Sync_Workflow run is triggered (scheduled or manual) while another Sync_Workflow run is already in progress, THEN THE Sync_Workflow SHALL either queue the new run to start after the in-progress run completes or cancel one of the runs, ensuring no more than one run proposes a Sync_Pull_Request at the same time.
+3. WHEN the Sync_Workflow is triggered manually, THE Sync_Workflow SHALL perform the full fetch, generation, and pull-request proposal behavior.
+4. IF a Sync_Workflow run is triggered while another Sync_Workflow run is already in progress, THEN THE Sync_Workflow SHALL either queue the new run to start after the in-progress run completes or cancel one of the runs, ensuring no more than one run proposes a Sync_Pull_Request at the same time.
 5. IF a Sync_Workflow run fails to complete its fetch, generation, or pull-request proposal steps, THEN THE Sync_Workflow SHALL report a failed run status in the repository's Actions interface and SHALL propose no Sync_Pull_Request containing partial or incomplete results.
 
 ### Requirement 5: Failure Handling and Manual Fallback

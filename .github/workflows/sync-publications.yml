@@ -1,20 +1,25 @@
 name: Sync publications from Google Scholar
 
-# Automatically refreshes publications.html from the lab's Google Scholar
-# profile. Runs on a monthly schedule and can be triggered manually.
+# Refreshes publications.html from the lab's Google Scholar profile. Run it
+# manually from the Actions tab when you want to check whether Scholar lists
+# work that is not yet on the page.
+#
+# Manual-only since December 2026. The monthly schedule was removed after
+# three consecutive scheduled runs failed: Google blocks scraping from
+# GitHub-hosted runner IP ranges, and every entry on the page is supplied by
+# scripts/curated_publications.json anyway, so the sync had nothing to add. A
+# manual run can hit the same block, so treat it as a best-effort check.
 #
 # Review-gated flow: this workflow NEVER commits to the default branch
 # directly. When the generator succeeds AND produces a real change to
 # publications.html, it pushes that change to a dedicated sync branch and
 # opens (or updates) a pull request for maintainer review. Nothing is
-# published until a maintainer merges that PR. Every failure path — retrieval
-# failure, below-threshold, missing sentinel, io/write error — exits non-zero
+# published until a maintainer merges that PR. Every failure path (retrieval
+# failure, below-threshold, missing sentinel, io/write error) exits non-zero
 # and proposes nothing, leaving publications.html byte-for-byte untouched.
 
 on:
-  schedule:
-    - cron: "0 0 1 * *"    # 1st of each month, 00:00 UTC (Req 4.1)
-  workflow_dispatch: {}     # manual, on-demand run (Req 4.2)
+  workflow_dispatch: {}     # manual, on-demand run only (Req 4.1, 4.2)
 
 # Queue overlapping runs instead of overlapping/cancelling them, so at most one
 # PR-proposing run is in flight at a time (Req 4.4).
@@ -31,7 +36,7 @@ permissions:
 
 jobs:
   sync:
-    # Scheduled and manual triggers execute this identical job (Req 4.3).
+    # Every run reaches this job through workflow_dispatch (Req 4.3).
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -74,11 +79,11 @@ jobs:
           commit-message: "chore: sync publications from Google Scholar"
           title: "Automated Scholar publication sync"
           body: |
-            This pull request was opened automatically by the monthly (or
-            manually triggered) Google Scholar publication sync.
+            This pull request was opened by a manual run of the Google Scholar
+            publication sync.
 
             It regenerates only `publications.html` from the lab's Scholar
-            profile. Please review the diff before merging — nothing is
+            profile. Please review the diff before merging, because nothing is
             published until this PR is merged into the default branch.
 
             The two curated, hand-entered publications are preserved by the

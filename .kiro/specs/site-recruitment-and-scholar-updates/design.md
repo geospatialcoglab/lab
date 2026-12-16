@@ -6,7 +6,7 @@ This feature adds three capabilities to the existing Geospatial Cognition Lab st
 
 1. **PhD Recruitment Announcement**: a single news item on `news.html` that both announces the funded PhD opening and carries the complete recruitment call inline (Requirements 1, 2).
 2. **Homepage Recent News sync**: a condensed mirror of the recruitment announcement placed at the top of the "Recent News" preview on `index.html`, keeping the homepage consistent with the news page per `HOW-TO-UPDATE.txt`.
-3. **Automated Publication Sync**: a scheduled GitHub Actions workflow that pulls the lab's publications from Google Scholar and regenerates the `.publications-list` on `publications.html`, with strong safeguards so a blocked or empty fetch never degrades the live page (Requirements 3, 4, 5). Generation runs as a pipeline: **fetch Scholar → normalize → threshold-guard on the Scholar count → merge with a small curated list of hand-authored entries (dedupe, curated wins) → render**, so the two hand-entered publications are always preserved with their original wording. The pipeline ends by **proposing** the regenerated file via a pull request that the maintainer reviews and merges, and it never commits directly to the default branch, so nothing goes live without human review.
+3. **Automated Publication Sync**: a manually triggered GitHub Actions workflow that pulls the lab's publications from Google Scholar and regenerates the `.publications-list` on `publications.html`, with strong safeguards so a blocked or empty fetch never degrades the live page (Requirements 3, 4, 5). Generation runs as a pipeline: **fetch Scholar → normalize → threshold-guard on the Scholar count → merge with a small curated list of hand-authored entries (dedupe, curated wins) → render**, so the two hand-entered publications are always preserved with their original wording. The pipeline ends by **proposing** the regenerated file via a pull request that the maintainer reviews and merges, and it never commits directly to the default branch, so nothing goes live without human review.
 
 A fourth, cross-cutting concern was added after launch: **site-wide outbound link and markup conventions** (Requirement 6). Every hand-authored page now writes ampersands as entities, opens external links in a new tab with a safe `rel` value, and avoids em and en dashes in presented text. See "Component 6" below.
 
@@ -40,7 +40,7 @@ Sources consulted for approach selection: the `scholarly` project documentation 
 | 2.1 to 2.12 (full call content) | Content mapping table + markup skeleton (Components §"Recruitment content mapping") |
 | 3.1 to 3.12 (sync, generation, review gate) | Sync_Workflow + Generator_Script (Architecture, Components) |
 | 3.13 to 3.17 (author emphasis, new-tab links, curated preservation) | Generator_Script render stage (Component 4, stage 5) + curated merge (Data Models) |
-| 4.1 to 4.5 (schedule/manual/concurrency) | Workflow triggers + concurrency group (Components §"Workflow triggers") |
+| 4.1 to 4.5 (manual trigger/concurrency) | Workflow triggers + concurrency group (Components §"Workflow triggers") |
 | 5.1 to 5.7 (failure handling/fallback) | Guard sequence + non-destructive PR rule (Error Handling) |
 | 6.1 to 6.7 (site-wide link and markup conventions) | Component 6 (site-wide link, entity, and dash conventions) |
 
@@ -52,13 +52,13 @@ The site is static files in a Git repository published by GitHub Pages. Two subs
 
 1. **Static content** (`news.html`, `index.html`, and the site-wide link/entity pass across all pages): edited by hand, no runtime component.
 2. **Publication sync pipeline**: lives entirely inside the repository and runs in GitHub Actions:
-   - `Sync_Workflow` (`.github/workflows/sync-publications.yml`): orchestration, scheduling, concurrency, and opening/updating a review pull request.
+   - `Sync_Workflow` (`.github/workflows/sync-publications.yml`): orchestration, manual triggering, concurrency, and opening/updating a review pull request.
    - `Generator_Script` (`scripts/generate_publications.py`): fetch + transform + marker-based injection.
    - `publications.html`: carries HTML-comment **sentinels** around the `.publications-list` inner content so regeneration can replace only that region.
 
 ```mermaid
 flowchart TD
-    A[Trigger: cron 0 0 1 * * OR workflow_dispatch] --> B{Concurrency group\nsync-publications}
+    A[Trigger: workflow_dispatch] --> B{Concurrency group\nsync-publications}
     B -->|another run active| Q[Queue / cancel per policy]
     B -->|clear| C[Checkout repo]
     C --> D[Setup Python + install scholarly]
@@ -81,7 +81,8 @@ flowchart TD
 
 ### Key architectural decisions
 
-- **CI-side generation, not client-side.** GitHub Pages cannot run server code and the browser cannot fetch Scholar (CORS + blocking). A scheduled Action is the only place the fetch can live. (Req 3.1, 3.8)
+- **CI-side generation, not client-side.** GitHub Pages cannot run server code and the browser cannot fetch Scholar (CORS + blocking). A GitHub Action is the only place the fetch can live. (Req 3.1, 3.8)
+- **Manual-only triggering.** The workflow carries no `schedule`. Google blocks scraping from GitHub-hosted runner IP ranges, which is the same defense the threshold guard exists to absorb, so a recurring run fails more often than it succeeds: one success in September 2026 followed by three consecutive failures. Because every entry on the live page is a Curated_Publication, a successful sync would have had no unique content to contribute either. Retaining `workflow_dispatch` keeps the capability as a best-effort check while removing the recurring failure notifications. A manual run is subject to the same blocking. (Req 4.1)
 - **Marker-based partial injection over full-file templating.** Rather than re-emitting the entire `publications.html` from a template (which risks drifting the navbar/footer/meta over time), the Generator_Script replaces only the text between two sentinel comments inside `.publications-list`. Everything outside the sentinels is preserved byte-for-byte. This directly satisfies Req 3.7 and keeps the file hand-editable (Req 5.4). It requires a **one-time manual edit** to `publications.html` to insert the sentinels.
 - **Presentation decisions live in the renderer, not in the data.** Author emphasis and the new-tab link attributes are applied by the Generator_Script at render time rather than stored in `curated_publications.json`. Two reasons: the `authors` field is HTML-escaped before it is emitted, so stored markup would render as visible text; and any publication a future Scholar sync adds inherits the same treatment with no manual editing. (Req 3.13, 3.15)
 - **Non-destructive by default.** The workflow never writes to the default branch directly. A pull request is proposed only after a positive threshold check AND a real diff; it pushes the regenerated file to a dedicated sync branch and opens/updates a PR against the default branch. Any fetch failure or below-threshold result exits non-zero and proposes nothing, leaving the Last_Good_Version intact. (Req 3.9, 3.10, 5.1, 5.2, 5.5)
@@ -193,16 +194,16 @@ Internal stages:
 
 ### Component 5: Sync_Workflow (`.github/workflows/sync-publications.yml`)
 
-Responsibilities: scheduling, manual trigger, concurrency, running the script, and opening/updating a review pull request.
+Responsibilities: manual trigger, concurrency, running the script, and opening/updating a review pull request.
 
 - **Triggers** (Req 4.1, 4.2):
   ```yaml
   on:
-    schedule:
-      - cron: "0 0 1 * *"      # 1st of month, 00:00 UTC (Req 4.1)
-    workflow_dispatch: {}       # manual on-demand (Req 4.2)
+    workflow_dispatch: {}       # manual on-demand only (Req 4.1, 4.2)
   ```
-  Manual and scheduled runs execute the identical job (Req 4.3).
+  Every run reaches the job through `workflow_dispatch` (Req 4.3). The
+  `schedule`/`cron` trigger was removed in December 2026; see the
+  "Manual-only triggering" decision above.
 - **Concurrency** (Req 4.4):
   ```yaml
   concurrency:
@@ -328,7 +329,7 @@ The `.pub-authors` line shows both post-escape behaviors at once: the source `&`
 | `request-timeout` | `30`s | 5.7 |
 | `attempt-timeout` | `120`s | 3.2 |
 | `highlight-author` | `McWhorter` (`""` disables) | 3.13, 3.14 |
-| cron | `0 0 1 * *` | 4.1 |
+| trigger | `workflow_dispatch` only (no cron) | 4.1, 4.2 |
 | sync branch | `auto/publications-sync` | 3.5 |
 
 ## Error Handling
@@ -362,7 +363,7 @@ The marker-based injection depends on both `<!-- PUBLICATIONS:START -->` and `<!
 
 ### Concurrency
 
-- Overlapping runs (e.g., a manual `workflow_dispatch` firing while the monthly cron run is in flight) are prevented by the `sync-publications` concurrency group with `cancel-in-progress: false`, so runs **queue** rather than overlap (Req 4.4). At most one run can be committing at any time, and a partial or incomplete run never lands on `main` (Req 4.5).
+- Overlapping runs (e.g., a second `workflow_dispatch` firing while an earlier manual run is still in flight) are prevented by the `sync-publications` concurrency group with `cancel-in-progress: false`, so runs **queue** rather than overlap (Req 4.4). At most one run can be committing at any time, and a partial or incomplete run never lands on `main` (Req 4.5).
 
 ### Non-destructive PR rule (central invariant)
 
@@ -472,7 +473,7 @@ Mock `scholarly` to exercise all three outcomes without touching the network:
 
 The workflow YAML is validated by inspection and a dry run rather than unit tests:
 
-- Confirm both triggers are present (`schedule` cron `0 0 1 * *` and `workflow_dispatch`) (Req 4.1, 4.2), that the `sync-publications` concurrency group is set with `cancel-in-progress: false` (Req 4.4), that the job holds both `contents: write` and `pull-requests: write` (Req 3.11, 3.12), and that the PR step runs only after a successful generate step and only proposes a change when a diff exists, scoped to `publications.html` (Req 3.5, 3.6).
+- Confirm `workflow_dispatch` is the only trigger and that no `schedule` key is present (Req 4.1, 4.2), that the `sync-publications` concurrency group is set with `cancel-in-progress: false` (Req 4.4), that the job holds both `contents: write` and `pull-requests: write` (Req 3.11, 3.12), and that the PR step runs only after a successful generate step and only proposes a change when a diff exists, scoped to `publications.html` (Req 3.5, 3.6).
 - Validate end-to-end via a manual `workflow_dispatch` **dry run** and reviewing the resulting Actions run (success path, no-diff no-PR path, and, by temporarily forcing a failure or pointing at a blocked state, the failure path leaving the page untouched).
 
 ### Static content verification (manual / visual)

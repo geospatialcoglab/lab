@@ -5,7 +5,7 @@
 This plan implements two independent workstreams that can ship separately, plus a post-launch section recording the corrections and enhancements made after the first release:
 
 - **Workstream A, hand-authored content (Requirements 1, 2):** add the PhD recruitment article to `news.html` and mirror a condensed entry into the `index.html` Recent News preview. These are static HTML edits with no runtime logic; verification is manual/visual plus optional HTML well-formedness checks.
-- **Workstream B, automated publication sync (Requirements 3, 4, 5):** insert injection sentinels into `publications.html`, implement the Python `Generator_Script` (`scripts/generate_publications.py`), cover its pure transformation core and fetch layer with `pytest` (property-based tests for the design's Correctness Properties, with `scholarly` mocked), pin the `scholarly` dependency, and wire the scheduled GitHub Actions workflow. The generator uses a **curated-merge** strategy so the two hand-entered publications are preserved with their original wording: a small `scripts/curated_publications.json` is merged (dedupe, curated wins) with the Scholar-fetched records after the threshold guard, and the Scholar-fetched count still drives the below-threshold guard.
+- **Workstream B, automated publication sync (Requirements 3, 4, 5):** insert injection sentinels into `publications.html`, implement the Python `Generator_Script` (`scripts/generate_publications.py`), cover its pure transformation core and fetch layer with `pytest` (property-based tests for the design's Correctness Properties, with `scholarly` mocked), pin the `scholarly` dependency, and wire the manually triggered GitHub Actions workflow. The generator uses a **curated-merge** strategy so the two hand-entered publications are preserved with their original wording: a small `scripts/curated_publications.json` is merged (dedupe, curated wins) with the Scholar-fetched records after the threshold guard, and the Scholar-fetched count still drives the below-threshold guard.
 - **Post-launch work (Requirements 2, 3, 6):** section 10 records what shipped after the initial release: a citation correction, author emphasis in rendered author lists, new-tab publication links, the site-wide ampersand and outbound-link passes, presentation fixes in `styles.css`, and finalizing the funding statement.
 
 Sequencing rules: the sentinel edit precedes the generator; the generator and its tests precede the workflow wiring. Workstream A has no dependency on Workstream B, so content can be committed and published independently.
@@ -116,7 +116,7 @@ Sequencing rules: the sentinel edit precedes the generator; the generator and it
 
 - [x] 8. Wire up the Sync_Workflow
   - [x] 8.1 Create `.github/workflows/sync-publications.yml`
-    - Configure triggers `schedule` with cron `0 0 1 * *` and `workflow_dispatch` (identical job for both), a `sync-publications` concurrency group with `cancel-in-progress: false`, and `contents: write` plus `pull-requests: write` permissions.
+    - Configure triggers `schedule` with cron `0 0 1 * *` and `workflow_dispatch` (identical job for both), a `sync-publications` concurrency group with `cancel-in-progress: false`, and `contents: write` plus `pull-requests: write` permissions. The `schedule` trigger was later removed; see task 10.11.
     - Add steps: checkout, setup Python, install `scholarly`, run `scripts/generate_publications.py`, then open or update a review pull request on the `auto/publications-sync` branch via `peter-evans/create-pull-request@v6` (scoped to `publications.html` with `add-paths`, `base: main`, `delete-branch: true`), so changes reach the default branch only when the maintainer merges; a non-zero script exit fails the job and no pull request is created or updated.
     - _Requirements: 3.1, 3.5, 3.6, 3.8, 3.9, 3.11, 3.12, 4.1, 4.2, 4.3, 4.4, 4.5, 5.3_
 
@@ -171,6 +171,11 @@ Sequencing rules: the sentinel edit precedes the generator; the generator and it
   - [x] 10.10 Property test: link attributes always present and deterministic
     - **Property 9: Link attributes are always present and deterministic** - in `tests/test_link_attributes.py`, assert every `.pub-link` anchor carries href, class, `target="_blank"`, `rel="noopener noreferrer"`, and aria-label in that fixed order, that the visible label is unchanged, that the aria-label derivation handles arrow, arrow-free, and degenerate labels, that the aria-label and href are attribute-escaped, and that repeated renders are byte-identical.
     - **Validates: Requirements 3.15, 3.16**
+  - [x] 10.11 Make the sync workflow manual-only
+    - Remove the `schedule`/`cron` trigger from `.github/workflows/sync-publications.yml`, leaving `workflow_dispatch` as the only trigger; keep the concurrency group, permissions, and all five job steps unchanged.
+    - Rationale: the schedule succeeded once (September 2026) then failed on three consecutive runs (October, November, December 2026) because Google blocks scraping from GitHub-hosted runner IP ranges. Each failure proposed nothing and cost a notification, and since every entry on the page is a Curated_Publication a successful run had no unique content to add.
+    - Update the workflow header comment and the pull-request body text, which both described a monthly cadence.
+    - _Requirements: 4.1, 4.2, 4.3_
 
 ## Notes
 
@@ -198,7 +203,8 @@ Sequencing rules: the sentinel edit precedes the generator; the generator and it
     { "id": 7, "tasks": ["5.3", "5.7"] },
     { "id": 8, "tasks": ["8.1"] },
     { "id": 9, "tasks": ["10.1", "10.2", "10.3", "10.4", "10.5", "10.6", "10.7", "10.8"] },
-    { "id": 10, "tasks": ["10.9", "10.10"] }
+    { "id": 10, "tasks": ["10.9", "10.10"] },
+    { "id": 11, "tasks": ["10.11"] }
   ]
 }
 ```
